@@ -106,6 +106,7 @@ jobs:
 
           mkdir -p "repo_site/v${ALPINE_VER}/main/x86_64"
           mkdir -p "repo_site/v${ALPINE_VER}/main/aarch64"
+          mkdir -p "repo_site/v${ALPINE_VER}/main/noarch"
           mkdir -p "repo_site/keys"
 
           cp "${KEY_NAME}.pub" "repo_site/keys/"

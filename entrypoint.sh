@@ -19,7 +19,7 @@ chown -R builder:builder /tmp/build /home/builder/.abuild /home/builder/packages
 su builder -c 'cd /tmp/build && abuild checksum && abuild -rf'
 
 # Copy built .apk files into both x86_64 and aarch64 repository directories
-for ARCH in x86_64 aarch64; do
+for ARCH in x86_64 aarch64 noarch; do
   mkdir -p "/work/repo_site/v${ALPINE_VER}/main/${ARCH}"
   find /home/builder/packages -name '*.apk' -exec cp -f {} "/work/repo_site/v${ALPINE_VER}/main/${ARCH}/" \;
 done
