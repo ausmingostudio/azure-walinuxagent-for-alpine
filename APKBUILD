@@ -10,6 +10,7 @@ depends="
 	python3
 	py3-setuptools
 	py3-distro
+	coreutils
 	openssl
 	openssh-server
 	util-linux
