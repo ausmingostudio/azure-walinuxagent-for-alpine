@@ -95,11 +95,16 @@ jobs:
           PAGES_URL: ${{ steps.meta.outputs.pages_url }}
           KEY_NAME: ${{ env.APK_BUILD_KEY_NAME }}
         run: |
-          mkdir -p repo_site/v${ALPINE_VER}/main/x86_64
-          mkdir -p repo_site/v${ALPINE_VER}/main/aarch64
-          mkdir -p repo_site/keys
+          if [ -z "$BUILD_APK_WALINUXAGENT_PRIVATE_KEY" ]; then
+            echo "Error: BUILD_APK_WALINUXAGENT_PRIVATE_KEY secret is empty or missing."
+            exit 1
+          fi
 
-          cp "${KEY_NAME}.pub" repo_site/keys/
+          mkdir -p "repo_site/v${ALPINE_VER}/main/x86_64"
+          mkdir -p "repo_site/v${ALPINE_VER}/main/aarch64"
+          mkdir -p "repo_site/keys"
+
+          cp "${KEY_NAME}.pub" "repo_site/keys/"
           echo "$BUILD_APK_WALINUXAGENT_PRIVATE_KEY" > "${KEY_NAME}"
           chmod 600 "${KEY_NAME}"
 
@@ -114,7 +119,7 @@ jobs:
             walinuxagent-builder
 
           sudo rm -f "${KEY_NAME}"
-          sudo chown -R $(id -u):$(id -g) repo_site
+          sudo chown -R $(id -u):$(id -g) "repo_site"
 
           # Generate the homepage containing links to all retained packages
           python3 -c '
@@ -132,11 +137,11 @@ jobs:
               items.append(f"    <li><a href=\"{rel}\">{rel}</a></li>")
 
           html = (tpl
-              .replace("{{TARGET_VER}}", "${TARGET_VER}")
-              .replace("{{ALPINE_VER}}", "${ALPINE_VER}")
-              .replace("{{KEEP_COUNT}}", "${KEEP_COUNT}")
-              .replace("{{PAGES_URL}}", "${PAGES_URL}")
-              .replace("{{KEY_NAME}}", "${KEY_NAME}")
+              .replace("{{TARGET_VER}}", os.environ["TARGET_VER"])
+              .replace("{{ALPINE_VER}}", os.environ["ALPINE_VER"])
+              .replace("{{KEEP_COUNT}}", os.environ["KEEP_COUNT"])
+              .replace("{{PAGES_URL}}", os.environ["PAGES_URL"])
+              .replace("{{KEY_NAME}}", os.environ["KEY_NAME"])
               .replace("{{PACKAGE_LIST}}", "\n".join(items))
               .replace("{{BUILD_TIME}}", datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
           )
