@@ -34,7 +34,7 @@ source="$pkgname-$pkgver.tar.gz::https://github.com/Azure/WALinuxAgent/archive/r
 	waagent.initd
 	"
 builddir="$srcdir/WALinuxAgent-$pkgver"
-options="!check"
+options="!check !tracedeps"
 
 build() {
 	gpep517 build-wheel \
