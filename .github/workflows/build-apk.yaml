@@ -89,13 +89,12 @@ jobs:
       - name: 'Build APK, Prune Old Versions & Rebuild Index'
         env:
           BUILD_APK_WALINUXAGENT_PRIVATE_KEY: ${{ secrets.BUILD_APK_WALINUXAGENT_PRIVATE_KEY }}
+          ALPINE_VER: ${{ steps.meta.outputs.alpine_ver }}
+          TARGET_VER: ${{ steps.meta.outputs.version }}
+          KEEP_COUNT: ${{ steps.meta.outputs.keep_count }}
+          PAGES_URL: ${{ steps.meta.outputs.pages_url }}
+          KEY_NAME: ${{ env.APK_BUILD_KEY_NAME }}
         run: |
-          ALPINE_VER="${{ steps.meta.outputs.alpine_ver }}"
-          TARGET_VER="${{ steps.meta.outputs.version }}"
-          KEEP_COUNT="${{ steps.meta.outputs.keep_count }}"
-          PAGES_URL="${{ steps.meta.outputs.pages_url }}"
-          KEY_NAME="${{ env.APK_BUILD_KEY_NAME }}"
-
           mkdir -p repo_site/v${ALPINE_VER}/main/x86_64
           mkdir -p repo_site/v${ALPINE_VER}/main/aarch64
           mkdir -p repo_site/keys
@@ -104,78 +103,47 @@ jobs:
           echo "$BUILD_APK_WALINUXAGENT_PRIVATE_KEY" > "${KEY_NAME}"
           chmod 600 "${KEY_NAME}"
 
-          docker run --rm -v "$PWD":/work -w /work alpine:${ALPINE_VER} sh -c "
-            apk add --no-cache alpine-sdk sudo &&
-            adduser -D builder &&
-            addgroup builder abuild &&
-            echo 'builder ALL=(ALL) NOPASSWD: ALL' >> /etc/sudoers &&
+          docker build --build-arg ALPINE_VER="${ALPINE_VER}" -t walinuxagent-builder .
 
-            mkdir -p /home/builder/.abuild &&
-            cp /work/${KEY_NAME} /home/builder/.abuild/ &&
-            cp /work/${KEY_NAME}.pub /home/builder/.abuild/ &&
-            cp /work/${KEY_NAME}.pub /etc/apk/keys/ &&
-            echo 'PACKAGER_PRIVKEY=\"/home/builder/.abuild/${KEY_NAME}\"' > /home/builder/.abuild/abuild.conf &&
-
-            sed -i 's/^pkgver=.*/pkgver=${TARGET_VER}/' /work/APKBUILD &&
-            chown -R builder:builder /work /home/builder/.abuild &&
-
-            su builder -c '
-              abuild checksum &&
-              abuild -r
-            ' &&
-
-            # Find and copy any remaining APKs that might not have been copied in the previous step
-            for ARCH in x86_64 aarch64; do
-              find /home/builder/packages /${ARCH} -name '*.apk' -exec cp -f {} /work/repo_site/v${ALPINE_VER}/main/${ARCH}/ \; 2>/dev/null || true
-            done &&
-
-            # Iterate through all Alpine version and architecture directories: clean up and rebuild the index
-            for ARCH_DIR in /work/repo_site/v*/main/*; do
-              if [ -d \"\$ARCH_DIR\" ] && ls \"\$ARCH_DIR\"/*.apk >/dev/null 2>&1; then
-                cd \"\$ARCH_DIR\"
-                
-                # Sort main packages in reverse natural version order, find old versions exceeding KEEP_COUNT and delete them along with the openrc subpackage
-                ls walinuxagent-[0-9]*.apk 2>/dev/null | sort -Vr | tail -n +$((KEEP_COUNT + 1)) | while read -r old_pkg; do
-                  ver_suffix=\${old_pkg#walinuxagent-}
-                  echo \"Cleaning up old version: walinuxagent-\${ver_suffix} and walinuxagent-openrc-\${ver_suffix}\"
-                  rm -f \"walinuxagent-\${ver_suffix}\" \"walinuxagent-openrc-\${ver_suffix}\"
-                done
-
-                echo \"Rebuilding index: \$ARCH_DIR\"
-                rm -f APKINDEX.tar.gz
-                apk index -o APKINDEX.tar.gz *.apk
-                abuild-sign -k /home/builder/.abuild/${KEY_NAME} APKINDEX.tar.gz
-              fi
-            done
-          "
+          docker run --rm \
+            -v "$PWD":/work \
+            -e ALPINE_VER \
+            -e TARGET_VER \
+            -e KEEP_COUNT \
+            -e KEY_NAME \
+            walinuxagent-builder
 
           sudo rm -f "${KEY_NAME}"
           sudo chown -R $(id -u):$(id -g) repo_site
 
           # Generate the homepage containing links to all retained packages
-          cat << EOF > repo_site/index.html
-          <!DOCTYPE html>
-          <html><head><meta charset="utf-8"><title>Alpine WALinuxAgent Repo</title></head>
-          <body>
-          <h2>Alpine Linux WALinuxAgent Repository</h2>
-          <p>Latest build version: <strong>v${TARGET_VER}</strong> (Alpine ${ALPINE_VER}, keeping the most recent ${KEEP_COUNT} versions per architecture)</p>
-          <h3>Quick Access Commands</h3>
-          <pre>
-          wget -P /etc/apk/keys/ ${PAGES_URL}/keys/${KEY_NAME}.pub
-          echo "${PAGES_URL}/v${ALPINE_VER}/main" >> /etc/apk/repositories
-          apk update && apk add walinuxagent
-          </pre>
-          <h3>Available Packages in the Repository</h3>
-          <ul>
-          EOF
+          python3 -c '
+          import os, glob
+          from datetime import datetime, timezone
 
-          find repo_site -name "*.apk" | sort -Vr | while read -r filepath; do
-            relpath="${filepath#repo_site/}"
-            echo "<li><a href=\"${relpath}\">${relpath}</a></li>" >> repo_site/index.html
-          done
+          with open("index.template.html", "r", encoding="utf-8") as f:
+              tpl = f.read()
 
-          echo "</ul></body></html>" >> repo_site/index.html
+          # Generate the <li> list for all .apk files (sorted in reverse natural version order)
+          apk_files = sorted(glob.glob("repo_site/**/*.apk", recursive=True), reverse=True)
+          items = []
+          for p in apk_files:
+              rel = p.removeprefix("repo_site/")
+              items.append(f"    <li><a href=\"{rel}\">{rel}</a></li>")
 
+          html = (tpl
+              .replace("{{TARGET_VER}}", "${TARGET_VER}")
+              .replace("{{ALPINE_VER}}", "${ALPINE_VER}")
+              .replace("{{KEEP_COUNT}}", "${KEEP_COUNT}")
+              .replace("{{PAGES_URL}}", "${PAGES_URL}")
+              .replace("{{KEY_NAME}}", "${KEY_NAME}")
+              .replace("{{PACKAGE_LIST}}", "\n".join(items))
+              .replace("{{BUILD_TIME}}", datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
+          )
+
+          with open("repo_site/index.html", "w", encoding="utf-8") as f:
+              f.write(html)
+          '
       - name: 'Upload Pages Artifact'
         uses: actions/upload-pages-artifact@v3
         with:

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Alpine Linux WALinuxAgent APK Repository</title>
+    <style>
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        max-width: 860px;
+        margin: 40px auto;
+        padding: 0 20px;
+        line-height: 1.6;
+        color: #24292f;
+      }
+      h1 {
+        border-bottom: 1px solid #d0d7de;
+        padding-bottom: 10px;
+      }
+      .badge {
+        display: inline-block;
+        background: #0969da;
+        color: #fff;
+        padding: 2px 10px;
+        border-radius: 12px;
+        font-size: 0.9em;
+      }
+      pre {
+        background: #f6f8fa;
+        border: 1px solid #d0d7de;
+        border-radius: 6px;
+        padding: 16px;
+        overflow-x: auto;
+        font-size: 0.9em;
+      }
+      ul {
+        background: #f6f8fa;
+        border: 1px solid #d0d7de;
+        border-radius: 6px;
+        padding: 16px 16px 16px 36px;
+      }
+      li {
+        margin: 4px 0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.9em;
+      }
+      a {
+        color: #0969da;
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      footer {
+        margin-top: 40px;
+        font-size: 0.85em;
+        color: #57606a;
+        border-top: 1px solid #d0d7de;
+        padding-top: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Alpine Linux WALinuxAgent APK Repository</h1>
+    <p>
+      Latest Version: <span class="badge">v{{TARGET_VER}}</span> &nbsp;|&nbsp;
+      Target OS: <strong>Alpine {{ALPINE_VER}}</strong> &nbsp;|&nbsp; Retention
+      Policy: Last <strong>{{KEEP_COUNT}}</strong> versions per arch
+    </p>
+
+    <h2>Quick Setup</h2>
+    <pre><code># 1. Download and trust the signing public key (one-time setup)
+wget -P /etc/apk/keys/ {{PAGES_URL}}/keys/{{KEY_NAME}}.pub
+
+# 2. Add the repository
+echo "{{PAGES_URL}}/v{{ALPINE_VER}}/main" >> /etc/apk/repositories
+
+# 3. Update index and install the agent
+apk update && apk add walinuxagent
+
+# 4. Enable and start the OpenRC service
+rc-update add waagent default
+rc-service waagent start</code></pre>
+
+    <h2>Available Packages (Including History)</h2>
+    <ul>
+      {{PACKAGE_LIST}}
+    </ul>
+
+    <footer>
+      Last Built (UTC): {{BUILD_TIME}} &nbsp;|&nbsp; Powered by GitHub Actions
+      &amp; GitHub Pages
+    </footer>
+  </body>
+</html>
