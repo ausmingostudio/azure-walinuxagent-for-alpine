@@ -42,7 +42,7 @@ jobs:
       id-token: write # GitHub Pages OIDC authentication must be enabled
     steps:
       - name: 'Checkout repository'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: 'Determine Versions & Repo URL'
         id: meta
@@ -155,7 +155,7 @@ jobs:
               f.write(html)
           '
       - name: 'Upload Pages Artifact'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: repo_site
 
@@ -168,4 +168,4 @@ jobs:
     steps:
       - name: 'Deploy to GitHub Pages'
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
