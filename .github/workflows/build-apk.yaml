@@ -56,8 +56,11 @@ jobs:
           if [ -n "${{ github.event.inputs.version }}" ]; then
             VERSION="${{ github.event.inputs.version }}"
           else
-            # Request the latest stable tag from the GitHub Releases API
-            VERSION=$(curl -fsSL https://api.github.com/repos/Azure/WALinuxAgent/releases/latest | jq -r '.tag_name' | sed 's/^v//')
+            VERSION=$(curl -fsSL \
+              -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+              -H "Accept: application/vnd.github+json" \
+              -H "User-Agent: github-actions" \
+              https://api.github.com/repos/Azure/WALinuxAgent/releases/latest | jq -r '.tag_name' | sed 's/^v//')
           fi
 
           if [ -z "$VERSION" ] || [ "$VERSION" = "null" ]; then
