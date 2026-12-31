@@ -66,6 +66,12 @@ package() {
 		"$pkgdir/etc/waagent.conf"
 	sed -i 's/^AutoUpdate.Enabled=.*/AutoUpdate.Enabled=n/' \
 		"$pkgdir/etc/waagent.conf"
+	sed -i 's/^ResourceDisk.Format=.*/ResourceDisk.Format=n/' \
+		"$pkgdir/etc/waagent.conf"
+	sed -i 's/^ResourceDisk.EnableSwap=.*/ResourceDisk.EnableSwap=n/' \
+		"$pkgdir/etc/waagent.conf"
+	sed -i 's/^OS.EnableFirewall=.*/OS.EnableFirewall=n/' \
+	    "$pkgdir/etc/waagent.conf"
 
 	# Install OpenRC service script
 	install -Dm755 "$srcdir/waagent.initd" \
