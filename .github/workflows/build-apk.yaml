@@ -41,23 +41,23 @@ jobs:
       pages: write # Deploying GitHub Pages requires write
       id-token: write # GitHub Pages OIDC authentication must be enabled
     steps:
-      - name: Checkout repository
+      - name: 'Checkout repository'
         uses: actions/checkout@v4
 
-      - name: Determine Versions & Repo URL
+      - name: 'Determine Versions & Repo URL'
         id: meta
         run: |
           ALPINE_VER="${{ github.event.inputs.alpine_version || '3.25' }}"
           KEEP_COUNT="${{ github.event.inputs.keep_versions || '20' }}"
 
           OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          REPO_NAME="${{ github.repository }}"
+          REPO_NAME="${{ github.event.repository.name }}"
 
           if [ -n "${{ github.event.inputs.version }}" ]; then
             VERSION="${{ github.event.inputs.version }}"
           else
             # Request the latest stable tag from the GitHub Releases API
-            VERSION=$(curl -fsSL https://api.github.com/repos/${OWNER}/${REPO_NAME}/releases/latest | jq -r '.tag_name' | sed 's/^v//')
+            VERSION=$(curl -fsSL https://api.github.com/repos/Azure/WALinuxAgent/releases/latest | jq -r '.tag_name' | sed 's/^v//')
           fi
 
           if [ -z "$VERSION" ] || [ "$VERSION" = "null" ]; then
@@ -65,8 +65,6 @@ jobs:
             exit 1
           fi
 
-          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          REPO_NAME="${{ github.event.repository.name }}"
           PAGES_URL="https://${OWNER}.github.io/${REPO_NAME}"
 
           echo "version=$VERSION" >> $GITHUB_OUTPUT
@@ -74,7 +72,7 @@ jobs:
           echo "keep_count=$KEEP_COUNT" >> $GITHUB_OUTPUT
           echo "pages_url=$PAGES_URL" >> $GITHUB_OUTPUT
 
-      - name: Sync Existing Packages from GitHub Pages
+      - name: 'Sync Existing Packages from GitHub Pages'
         run: |
           PAGES_URL="${{ steps.meta.outputs.pages_url }}"
           mkdir -p repo_site
@@ -88,7 +86,7 @@ jobs:
             echo "First build, initializing the package repository..."
           fi
 
-      - name: Build APK, Prune Old Versions & Rebuild Index
+      - name: 'Build APK, Prune Old Versions & Rebuild Index'
         env:
           BUILD_APK_WALINUXAGENT_PRIVATE_KEY: ${{ secrets.BUILD_APK_WALINUXAGENT_PRIVATE_KEY }}
         run: |
@@ -103,8 +101,8 @@ jobs:
           mkdir -p repo_site/keys
 
           cp "${KEY_NAME}.pub" repo_site/keys/
-          echo "$BUILD_APK_WALINUXAGENT_PRIVATE_KEY" > "${KEY_NAME}.key"
-          chmod 600 "${KEY_NAME}.key"
+          echo "$BUILD_APK_WALINUXAGENT_PRIVATE_KEY" > "${KEY_NAME}"
+          chmod 600 "${KEY_NAME}"
 
           docker run --rm -v "$PWD":/work -w /work alpine:${ALPINE_VER} sh -c "
             apk add --no-cache alpine-sdk sudo &&
@@ -113,10 +111,10 @@ jobs:
             echo 'builder ALL=(ALL) NOPASSWD: ALL' >> /etc/sudoers &&
 
             mkdir -p /home/builder/.abuild &&
-            cp /work/${KEY_NAME}.key /home/builder/.abuild/ &&
+            cp /work/${KEY_NAME} /home/builder/.abuild/ &&
             cp /work/${KEY_NAME}.pub /home/builder/.abuild/ &&
             cp /work/${KEY_NAME}.pub /etc/apk/keys/ &&
-            echo 'PACKAGER_PRIVKEY=\"/home/builder/.abuild/${KEY_NAME}.key\"' > /home/builder/.abuild/abuild.conf &&
+            echo 'PACKAGER_PRIVKEY=\"/home/builder/.abuild/${KEY_NAME}\"' > /home/builder/.abuild/abuild.conf &&
 
             sed -i 's/^pkgver=.*/pkgver=${TARGET_VER}/' /work/APKBUILD &&
             chown -R builder:builder /work /home/builder/.abuild &&
@@ -126,9 +124,9 @@ jobs:
               abuild -r
             ' &&
 
-            # Place the newly built packages
+            # Find and copy any remaining APKs that might not have been copied in the previous step
             for ARCH in x86_64 aarch64; do
-              cp -f /home/builder/packages/*/noarch/*.apk /work/repo_site/v${ALPINE_VER}/main/\${ARCH}/
+              find /home/builder/packages /${ARCH} -name '*.apk' -exec cp -f {} /work/repo_site/v${ALPINE_VER}/main/${ARCH}/ \; 2>/dev/null || true
             done &&
 
             # Iterate through all Alpine version and architecture directories: clean up and rebuild the index
@@ -151,14 +149,15 @@ jobs:
             done
           "
 
-          rm -f "${KEY_NAME}.key"
+          sudo rm -f "${KEY_NAME}"
+          sudo chown -R $(id -u):$(id -g) repo_site
 
           # Generate the homepage containing links to all retained packages
           cat << EOF > repo_site/index.html
           <!DOCTYPE html>
           <html><head><meta charset="utf-8"><title>Alpine WALinuxAgent Repo</title></head>
           <body>
-          <h2>Alpine Linux WALinuxAgent Private Repository</h2>
+          <h2>Alpine Linux WALinuxAgent Repository</h2>
           <p>Latest build version: <strong>v${TARGET_VER}</strong> (Alpine ${ALPINE_VER}, keeping the most recent ${KEEP_COUNT} versions per architecture)</p>
           <h3>Quick Access Commands</h3>
           <pre>
@@ -177,7 +176,7 @@ jobs:
 
           echo "</ul></body></html>" >> repo_site/index.html
 
-      - name: Upload Pages Artifact
+      - name: 'Upload Pages Artifact'
         uses: actions/upload-pages-artifact@v3
         with:
           path: repo_site
@@ -189,6 +188,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy to GitHub Pages
+      - name: 'Deploy to GitHub Pages'
         id: deployment
         uses: actions/deploy-pages@v4

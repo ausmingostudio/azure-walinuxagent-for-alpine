@@ -25,6 +25,7 @@ depends="
 makedepends="
 	py3-gpep517
 	py3-wheel
+	py3-distro
 	"
 subpackages="$pkgname-openrc"
 source="$pkgname-$pkgver.tar.gz::https://github.com/Azure/WALinuxAgent/archive/refs/tags/v$pkgver.tar.gz
