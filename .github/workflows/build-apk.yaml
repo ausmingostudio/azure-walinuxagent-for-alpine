@@ -80,13 +80,14 @@ jobs:
           PAGES_URL="${{ steps.meta.outputs.pages_url }}"
           mkdir -p repo_site
 
-          if curl -fsI "${PAGES_URL}/index.html" >/dev/null 2>&1; then
-            echo "Syncing existing historical .apk packages..."
-            wget --recursive --no-parent --no-host-directories --cut-dirs=1 \
-              --accept "*.apk" --reject "index.html*,APKINDEX*" \
-              -P repo_site "${PAGES_URL}/" || true
+          if curl -fsSL "${PAGES_URL}/index.html" -o /tmp/old_index.html 2>/dev/null; then
+            echo "Syncing existing architecture-specific .apk packages..."
+            grep -oE 'href="v[^"]+/main/(x86_64|aarch64)/[^"]+\.apk"' /tmp/old_index.html | sed 's/^href="//;s/"$//' | while read -r relpath; do
+              mkdir -p "repo_site/$(dirname "$relpath")"
+              curl -fsSL "${PAGES_URL}/${relpath}" -o "repo_site/${relpath}" || true
+            done
           else
-            echo "First build, initializing the package repository..."
+            echo "First build, initializing repository..."
           fi
 
       - name: 'Build APK, Prune Old Versions & Rebuild Index'
