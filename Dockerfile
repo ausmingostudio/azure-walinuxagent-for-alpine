@@ -11,14 +11,15 @@ WORKDIR /work
 
 # Runtime build, prune, and index script
 CMD ["sh", "-e", "-c", "\
-  mkdir -p /home/builder/.abuild && \
+  mkdir -p /home/builder/.abuild /tmp/build && \
   cp /work/${KEY_NAME} /home/builder/.abuild/ && \
   cp /work/${KEY_NAME}.pub /home/builder/.abuild/ && \
   cp /work/${KEY_NAME}.pub /etc/apk/keys/ && \
   echo \"PACKAGER_PRIVKEY=\\\"/home/builder/.abuild/${KEY_NAME}\\\"\" > /home/builder/.abuild/abuild.conf && \
-  sed -i \"s/^pkgver=.*/pkgver=${TARGET_VER}/\" /work/APKBUILD && \
-  chown -R builder:builder /work /home/builder/.abuild && \
-  su builder -c 'abuild checksum && abuild -r' && \
+  cp /work/APKBUILD /work/waagent.initd /tmp/build/ && \
+  sed -i \"s/^pkgver=.*/pkgver=${TARGET_VER}/\" /tmp/build/APKBUILD && \
+  chown -R builder:builder /tmp/build /home/builder/.abuild && \
+  su builder -c 'cd /tmp/build && abuild checksum && abuild -r' && \
   for ARCH in x86_64 aarch64; do \
     find /home/builder/packages /${ARCH} -name '*.apk' -exec cp -f {} /work/repo_site/v${ALPINE_VER}/main/${ARCH}/ \\; 2>/dev/null || true; \
   done && \
