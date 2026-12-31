@@ -1,0 +1,13 @@
+#!/sbin/openrc-run
+
+name="Azure Linux Agent"
+description="Microsoft Azure Linux VM Agent"
+command="/usr/bin/python3"
+command_args="/usr/sbin/waagent -daemon"
+command_background=true
+pidfile="/run/waagent.pid"
+
+depend() {
+	need net
+	after firewall
+}

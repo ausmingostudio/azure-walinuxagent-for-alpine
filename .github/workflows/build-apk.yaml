@@ -1,0 +1,194 @@
+name: Build & Publish Alpine APK Repo
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Specify WALinuxAgent version (leave empty to automatically get the latest version)'
+        required: false
+        type: string
+      alpine_version:
+        description: 'Target Alpine version (e.g., 3.25 or edge)'
+        required: false
+        default: '3.25'
+        type: string
+      keep_versions:
+        description: 'Number of historical versions to keep per architecture directory'
+        required: false
+        default: '20'
+        type: string
+  schedule:
+    # Automatically check for updates and clean up old packages exceeding the limit every Monday at 02:00 UTC
+    - cron: '0 2 * * 1'
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+env:
+  APK_BUILD_KEY_NAME: 'azure-walinuxagent-rsa'
+
+concurrency:
+  group: 'pages'
+  cancel-in-progress: false
+
+jobs:
+  build-and-index:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # checkout requires at least read permission, publishing release requires write
+      pages: write # Deploying GitHub Pages requires write
+      id-token: write # GitHub Pages OIDC authentication must be enabled
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine Versions & Repo URL
+        id: meta
+        run: |
+          ALPINE_VER="${{ github.event.inputs.alpine_version || '3.25' }}"
+          KEEP_COUNT="${{ github.event.inputs.keep_versions || '20' }}"
+
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          REPO_NAME="${{ github.repository }}"
+
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            VERSION="${{ github.event.inputs.version }}"
+          else
+            # Request the latest stable tag from the GitHub Releases API
+            VERSION=$(curl -fsSL https://api.github.com/repos/${OWNER}/${REPO_NAME}/releases/latest | jq -r '.tag_name' | sed 's/^v//')
+          fi
+
+          if [ -z "$VERSION" ] || [ "$VERSION" = "null" ]; then
+            echo "Failed to get WALinuxAgent version"
+            exit 1
+          fi
+
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          REPO_NAME="${{ github.event.repository.name }}"
+          PAGES_URL="https://${OWNER}.github.io/${REPO_NAME}"
+
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "alpine_ver=$ALPINE_VER" >> $GITHUB_OUTPUT
+          echo "keep_count=$KEEP_COUNT" >> $GITHUB_OUTPUT
+          echo "pages_url=$PAGES_URL" >> $GITHUB_OUTPUT
+
+      - name: Sync Existing Packages from GitHub Pages
+        run: |
+          PAGES_URL="${{ steps.meta.outputs.pages_url }}"
+          mkdir -p repo_site
+
+          if curl -fsI "${PAGES_URL}/index.html" >/dev/null 2>&1; then
+            echo "Syncing existing historical .apk packages..."
+            wget --recursive --no-parent --no-host-directories --cut-dirs=1 \
+              --accept "*.apk" --reject "index.html*,APKINDEX*" \
+              -P repo_site "${PAGES_URL}/" || true
+          else
+            echo "First build, initializing the package repository..."
+          fi
+
+      - name: Build APK, Prune Old Versions & Rebuild Index
+        env:
+          BUILD_APK_WALINUXAGENT_PRIVATE_KEY: ${{ secrets.BUILD_APK_WALINUXAGENT_PRIVATE_KEY }}
+        run: |
+          ALPINE_VER="${{ steps.meta.outputs.alpine_ver }}"
+          TARGET_VER="${{ steps.meta.outputs.version }}"
+          KEEP_COUNT="${{ steps.meta.outputs.keep_count }}"
+          PAGES_URL="${{ steps.meta.outputs.pages_url }}"
+          KEY_NAME="${{ env.APK_BUILD_KEY_NAME }}"
+
+          mkdir -p repo_site/v${ALPINE_VER}/main/x86_64
+          mkdir -p repo_site/v${ALPINE_VER}/main/aarch64
+          mkdir -p repo_site/keys
+
+          cp "${KEY_NAME}.pub" repo_site/keys/
+          echo "$BUILD_APK_WALINUXAGENT_PRIVATE_KEY" > "${KEY_NAME}.key"
+          chmod 600 "${KEY_NAME}.key"
+
+          docker run --rm -v "$PWD":/work -w /work alpine:${ALPINE_VER} sh -c "
+            apk add --no-cache alpine-sdk sudo &&
+            adduser -D builder &&
+            addgroup builder abuild &&
+            echo 'builder ALL=(ALL) NOPASSWD: ALL' >> /etc/sudoers &&
+
+            mkdir -p /home/builder/.abuild &&
+            cp /work/${KEY_NAME}.key /home/builder/.abuild/ &&
+            cp /work/${KEY_NAME}.pub /home/builder/.abuild/ &&
+            cp /work/${KEY_NAME}.pub /etc/apk/keys/ &&
+            echo 'PACKAGER_PRIVKEY=\"/home/builder/.abuild/${KEY_NAME}.key\"' > /home/builder/.abuild/abuild.conf &&
+
+            sed -i 's/^pkgver=.*/pkgver=${TARGET_VER}/' /work/APKBUILD &&
+            chown -R builder:builder /work /home/builder/.abuild &&
+
+            su builder -c '
+              abuild checksum &&
+              abuild -r
+            ' &&
+
+            # Place the newly built packages
+            for ARCH in x86_64 aarch64; do
+              cp -f /home/builder/packages/*/noarch/*.apk /work/repo_site/v${ALPINE_VER}/main/\${ARCH}/
+            done &&
+
+            # Iterate through all Alpine version and architecture directories: clean up and rebuild the index
+            for ARCH_DIR in /work/repo_site/v*/main/*; do
+              if [ -d \"\$ARCH_DIR\" ] && ls \"\$ARCH_DIR\"/*.apk >/dev/null 2>&1; then
+                cd \"\$ARCH_DIR\"
+                
+                # Sort main packages in reverse natural version order, find old versions exceeding KEEP_COUNT and delete them along with the openrc subpackage
+                ls walinuxagent-[0-9]*.apk 2>/dev/null | sort -Vr | tail -n +$((KEEP_COUNT + 1)) | while read -r old_pkg; do
+                  ver_suffix=\${old_pkg#walinuxagent-}
+                  echo \"Cleaning up old version: walinuxagent-\${ver_suffix} and walinuxagent-openrc-\${ver_suffix}\"
+                  rm -f \"walinuxagent-\${ver_suffix}\" \"walinuxagent-openrc-\${ver_suffix}\"
+                done
+
+                echo \"Rebuilding index: \$ARCH_DIR\"
+                rm -f APKINDEX.tar.gz
+                apk index -o APKINDEX.tar.gz *.apk
+                abuild-sign -k /home/builder/.abuild/${KEY_NAME} APKINDEX.tar.gz
+              fi
+            done
+          "
+
+          rm -f "${KEY_NAME}.key"
+
+          # Generate the homepage containing links to all retained packages
+          cat << EOF > repo_site/index.html
+          <!DOCTYPE html>
+          <html><head><meta charset="utf-8"><title>Alpine WALinuxAgent Repo</title></head>
+          <body>
+          <h2>Alpine Linux WALinuxAgent Private Repository</h2>
+          <p>Latest build version: <strong>v${TARGET_VER}</strong> (Alpine ${ALPINE_VER}, keeping the most recent ${KEEP_COUNT} versions per architecture)</p>
+          <h3>Quick Access Commands</h3>
+          <pre>
+          wget -P /etc/apk/keys/ ${PAGES_URL}/keys/${KEY_NAME}.pub
+          echo "${PAGES_URL}/v${ALPINE_VER}/main" >> /etc/apk/repositories
+          apk update && apk add walinuxagent
+          </pre>
+          <h3>Available Packages in the Repository</h3>
+          <ul>
+          EOF
+
+          find repo_site -name "*.apk" | sort -Vr | while read -r filepath; do
+            relpath="${filepath#repo_site/}"
+            echo "<li><a href=\"${relpath}\">${relpath}</a></li>" >> repo_site/index.html
+          done
+
+          echo "</ul></body></html>" >> repo_site/index.html
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: repo_site
+
+  deploy-pages:
+    needs: build-and-index
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
