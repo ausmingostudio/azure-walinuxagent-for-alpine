@@ -1,0 +1,10 @@
+# Ignore everything in the build context since files are mounted at runtime
+*
+
+# Explicitly ensure sensitive keys and synced repository artifacts are never sent
+*.rsa
+*.pub
+repo_site/
+.git/
+.github/
+*.template.html
