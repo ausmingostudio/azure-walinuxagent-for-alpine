@@ -1,6 +1,8 @@
 #!/bin/sh
 set -e
 
+apk update
+
 mkdir -p /home/builder/.abuild /home/builder/packages /tmp/build
 
 cp "/work/${KEY_NAME}" /home/builder/.abuild/
