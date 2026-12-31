@@ -45,12 +45,28 @@ package() {
 	python3 -m installer -d "$pkgdir" \
 		.dist/*.whl
 
+	local sitedir=$(python3 -c "import site; print(site.getsitepackages()[0])")
+
+	# Move waagent executable from site-packages/usr/sbin/ to /usr/sbin/
+	install -Dm755 "$pkgdir/$sitedir/usr/sbin/waagent" \
+		"$pkgdir/usr/sbin/waagent"
+
+	# Install udev rules and logrotate config to their proper system paths
+	install -Dm644 "$pkgdir/$sitedir/etc/udev/rules.d/"* \
+		-t "$pkgdir/etc/udev/rules.d/"
+	install -Dm644 "$pkgdir/$sitedir/etc/logrotate.d/waagent.logrotate" \
+		"$pkgdir/etc/logrotate.d/waagent"
+
+	# Clean up misplaced data_files directories inside site-packages
+	rm -rf "$pkgdir/$sitedir/etc" "$pkgdir/$sitedir/usr"
+
+	# Install default config and disable auto-update
 	install -Dm644 "$builddir/config/waagent.conf" \
 		"$pkgdir/etc/waagent.conf"
-
 	sed -i 's/^AutoUpdate.Enabled=.*/AutoUpdate.Enabled=n/' \
 		"$pkgdir/etc/waagent.conf"
 
+	# Install OpenRC service script
 	install -Dm755 "$srcdir/waagent.initd" \
 		"$pkgdir/etc/init.d/waagent"
 }
