@@ -4,7 +4,7 @@ pkgver=2.16.0.2
 pkgrel=0
 pkgdesc="Microsoft Azure Linux VM Agent"
 url="https://github.com/Azure/WALinuxAgent"
-arch="noarch"
+arch="all"
 license="Apache-2.0"
 depends="
 	python3
