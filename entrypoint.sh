@@ -16,7 +16,7 @@ cp /work/APKBUILD /work/waagent.initd /tmp/build/
 sed -i "s/^pkgver=.*/pkgver=${TARGET_VER}/" /tmp/build/APKBUILD
 chown -R builder:builder /tmp/build /home/builder/.abuild /home/builder/packages
 
-su builder -c 'cd /tmp/build && abuild checksum && abuild -r'
+su builder -c 'cd /tmp/build && abuild checksum && abuild -rf'
 
 # Copy built .apk files into both x86_64 and aarch64 repository directories
 for ARCH in x86_64 aarch64; do

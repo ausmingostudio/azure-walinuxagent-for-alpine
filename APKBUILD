@@ -9,6 +9,7 @@ license="Apache-2.0"
 depends="
 	python3
 	py3-setuptools
+	py3-distro
 	openssl
 	openssh-server
 	util-linux
