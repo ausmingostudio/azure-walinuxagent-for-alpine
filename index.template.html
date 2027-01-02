@@ -65,16 +65,26 @@
     <h1>Alpine Linux WALinuxAgent APK Repository</h1>
     <p>
       Latest Version: <span class="badge">v{{TARGET_VER}}</span> &nbsp;|&nbsp;
-      Target OS: <strong>Alpine {{ALPINE_VER}}</strong> &nbsp;|&nbsp; Retention
-      Policy: Last <strong>{{KEEP_COUNT}}</strong> versions per arch
+      Target OS: <strong>Alpine 3.xx</strong> &nbsp;|&nbsp; Retention Policy:
+      Last <strong>{{KEEP_COUNT}}</strong> versions per arch
+    </p>
+    <p>
+      Please replace <strong>3.xx</strong> with your Alpine version in the
+      following repository URL.<br />
+      Alpine version 3.18 to 3.19, use <strong>3.18</strong> in the repository
+      URL. <br />
+      Alpine version 3.20 to 3.23, use <strong>3.20</strong> in the repository
+      URL. <br />
+      Alpine version 3.24 and above, use <strong>3.25</strong> in the repository
+      URL.
     </p>
 
     <h2>Quick Setup</h2>
     <pre><code># 1. Download and trust the signing public key (one-time setup)
 wget -P /etc/apk/keys/ {{PAGES_URL}}/keys/{{KEY_NAME}}.pub
 
-# 2. Add the repository
-echo "{{PAGES_URL}}/v{{ALPINE_VER}}/main" >> /etc/apk/repositories
+# 2. Add the repository (Replace 3.xx with your Alpine version)
+echo "{{PAGES_URL}}/v3.xx/main" >> /etc/apk/repositories
 
 # 3. Update index and install the agent
 apk update && apk add walinuxagent

@@ -1,14 +1,8 @@
-# Azure WA Linux Agent for Alpine Linux
-
-## Installation
-
-For instructions on installing the package, see the [installation guide](https://ausmingostudio.github.io/azure-walinuxagent-for-alpine/).
-
 # Azure Linux VM Agent (`WALinuxAgent`) for Alpine Linux
 
-[![Build & Publish Alpine APK Repo](https://github.com)](https://github.com)
+## Build & Publish Alpine APK Repo
 
-Automated build pipeline and hosted Alpine Linux APK repository for the Microsoft [Azure Linux VM Agent (`WALinuxAgent`)](https://github.com), complete with OpenRC service integration (`walinuxagent-openrc`).
+Automated build pipeline and hosted Alpine Linux APK repository for the Microsoft [Azure Linux VM Agent (`WALinuxAgent`)](https://github.com/Azure/WALinuxAgent), complete with OpenRC service integration (`walinuxagent-openrc`).
 
 ---
 
@@ -16,25 +10,6 @@ Automated build pipeline and hosted Alpine Linux APK repository for the Microsof
 
 Browse available packages and version history on the repository index page:  
 👉 **[installation guide](https://ausmingostudio.github.io/azure-walinuxagent-for-alpine/)**
-
-### Quick Installation (Alpine 3.25)
-
-Run the following commands on your Alpine Linux VM to trust the signing key, add the repository, and install the agent:
-
-```sh
-# 1. Download and trust the repository signing public key (one-time setup)
-sudo wget -P /etc/apk/keys/ https://ausmingostudio.github.io/azure-walinuxagent-for-alpine/keys/azure-walinuxagent-rsa.pub
-
-# 2. Add the repository to /etc/apk/repositories
-sudo echo "https://ausmingostudio.github.io/azure-walinuxagent-for-alpine/v3.25/main" >> /etc/apk/repositories
-
-# 3. Update index and install WALinuxAgent (automatically pulls walinuxagent-openrc and dependencies)
-sudo apk update && apk add walinuxagent
-
-# 4. Enable and start the OpenRC daemon
-sudo rc-update add waagent default
-sudo rc-service waagent start
-```
 
 ### Installing or Downgrading Specific Versions
 
@@ -174,6 +149,7 @@ poweroff
 
 ---
 
-## 📄 License
+## License
 
-The packaging scripts and workflow configuration in this repository are provided under the MIT License. `WALinuxAgent` is licensed under the [Apache License 2.0](https://github.com) by Microsoft Corporation.
+- The packaging scripts and workflow configuration in this repository are provided under the [GPLv3.0 License](https://www.gnu.org/licenses/gpl-3.0.en.html).
+- `WALinuxAgent` is licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) by Microsoft Corporation.
